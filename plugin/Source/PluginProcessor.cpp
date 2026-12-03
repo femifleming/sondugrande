@@ -35,6 +35,16 @@ struct Readable : AudioParameterFloat
             const double e = std::abs (lead (shown) - want);
             if (e < err) { err = e; best = v; }
         }
+        // then finer, round the nearest: a skewed range rounds its text in steps finer than the search's
+        const float centre = best;
+        for (int i = -1000; i <= 1000; ++i)
+        {
+            const float v = jlimit (0.0f, 1.0f, centre + (float) i / 1000.0f / 2000.0f);
+            const auto shown = self.getText (v, 256);
+            if (shown == typed) return v;
+            const double e = std::abs (lead (shown) - want);
+            if (e < err) { err = e; best = v; }
+        }
         return best;
     }
 };

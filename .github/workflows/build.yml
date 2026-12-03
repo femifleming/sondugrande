@@ -122,7 +122,7 @@ jobs:
       - name: Checks
         shell: bash
         run: |
-          exe="$(find build-plugin -type f \( -name SondugrandeTest -o -name SondugrandeTest.exe \) -path "*_artefacts*" | head -n 1)"
+          exe="$(find build-plugin -type f \( -name SondugrandeTest -o -name SondugrandeTest.exe \) -path "*_artefacts*" -path "*Release*" | head -n 1)"
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a "$exe"; else "$exe"; fi
 
       - name: pluginval (VST3)
@@ -135,7 +135,7 @@ jobs:
           unzip -q -o "pv/$a" -d pv
           exe="$(find pv -type f \( -name pluginval -o -name pluginval.exe \) | head -n 1)"
           chmod +x "$exe"
-          vst="$(find build-plugin -type d -name Sondugrande.vst3 -path "*_artefacts*" | head -n 1)"
+          vst="$(find build-plugin -type d -name Sondugrande.vst3 -path "*_artefacts*" -path "*Release*" | head -n 1)"
           if [ "$RUNNER_OS" = "Linux" ]; then
             xvfb-run -a "$exe" --strictness-level 5 --skip-gui-tests --validate "$vst"
           else
@@ -146,12 +146,12 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: packaging/validate-clap.sh "$(find build-plugin -name Sondugrande.clap -path "*_artefacts*" | head -n 1)"
+        run: packaging/validate-clap.sh "$(find build-plugin -name Sondugrande.clap -path "*_artefacts*" -path "*Release*" | head -n 1)"
 
       - name: Archive
         shell: bash
         run: |
-          A="$(dirname "$(find build-plugin -type d -name VST3 -path "*Sondugrande_artefacts*" | head -n 1)")"
+          A="$(dirname "$(find build-plugin -type d -name VST3 -path "*Sondugrande_artefacts*" -path "*Release*" | head -n 1)")"
           mkdir -p dist/Sondugrande-plugin
           cp -R "$A/VST3/Sondugrande.vst3" "$A/CLAP/Sondugrande.clap" LICENSE dist/Sondugrande-plugin/
           cp plugin/README.md dist/Sondugrande-plugin/README.md
