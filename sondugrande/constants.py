@@ -32,7 +32,7 @@ DEFAULT_ENCODING = sys.getdefaultencoding()
 SYSTEM_ENCODING = sys.getfilesystemencoding()
 
 NAME = 'Sondugrande'
-SG_VERSION = '1.0.0'
+SG_VERSION = '1.1.0'
 SG_YEAR = '2026'
 # the SoundGrain this was developed from
 SOUNDGRAIN_VERSION = '6.1.0'
