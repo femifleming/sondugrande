@@ -70,3 +70,4 @@ target/
 
 # the PyInstaller recipe of this repository is kept
 !packaging/apps.spec
+build-plugin/

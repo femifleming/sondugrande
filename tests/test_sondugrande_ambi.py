@@ -216,6 +216,21 @@ class BinauralTests(unittest.TestCase):
             self.assertTrue(np.isfinite(filters).all())
             self.assertEqual(len(signs), ambi.nch(order))
 
+    def test_seventh_order_is_closer_to_the_measured_ears(self):
+        dirs, irs = ambi.kemar_hrirs(self.tables)
+        want = np.abs(np.fft.rfft(irs, 512, axis=1))
+        freqs = np.fft.rfftfreq(512, 1 / 44100.0)
+        band = (freqs > 300) & (freqs < 10000)
+        def error(order):
+            filters, signs = ambi.binaural_filters(order, self.tables, 44100.0, taps=128)
+            self.assertEqual(filters.shape[0], ambi.nch(order))
+            got = np.abs(np.fft.rfft(ambi.sh(dirs, order) @ filters, 512, axis=1))
+            scale = math.sqrt(np.mean(want ** 2) / np.mean(got ** 2))
+            e = 20 * np.log10((got[:, band] * scale + 1e-9) / (want[:, band] + 1e-9))
+            return float(np.sqrt(np.mean(e ** 2)))
+        # measured: about 3.2 dB at 3rd order, 2.0 dB at 7th
+        self.assertLess(error(7), error(3) - 0.8)
+
     def test_reference_renderer(self):
         rng = np.random.default_rng(5)
         signal = rng.standard_normal(2000)

@@ -517,7 +517,7 @@ def binaural_filters(order, tables, sr=44100.0, taps=96, crossover=1500.0):
     right ear, the head being symmetric, uses the same filters with the sign of
     every sine harmonic (m < 0) flipped.
     """
-    order = max(0, min(3, int(order)))
+    order = max(0, min(MAX_ORDER, int(order)))
     dirs, irs = kemar_hrirs(tables)
     if abs(sr - 44100.0) > 1.0:
         irs = _resample(irs, sr / 44100.0)

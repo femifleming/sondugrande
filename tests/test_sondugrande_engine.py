@@ -202,6 +202,28 @@ class MovementTests(unittest.TestCase):
         self.assertAlmostEqual(moving - still_pitch, -1000.0 * 8.0 / 343.0, delta=6.0)
 
 
+class OrderTests(unittest.TestCase):
+    def test_the_bus_runs_at_the_highest_order_the_output_uses(self):
+        from sondugrande.audio import SG_Audio
+        from sondugrande.scene import Scene
+        audio = SG_Audio(Scene().clock, None, audio="offline")
+        self.assertEqual(audio.space["order"], 7)                    # the default: 7th order, 64 channels
+        audio.space.update(output="Binaural")
+        self.assertEqual(audio.busOrder(), 7)                        # headphones decode all 64 channels
+        audio.space.update(output="Stereo")
+        self.assertEqual(audio.busOrder(), 3)                        # W and Y are all a stereo pair hears
+        audio.space.update(recordBus=True)
+        self.assertEqual(audio.busOrder(), 7)                        # ...unless the bus is recorded
+        audio.space.update(output="Ambisonics", recordBus=False)
+        self.assertEqual(audio.outputChannels(), 64)
+        audio.deviceChannels = 16                                    # a 16-channel device: 3rd order fits
+        self.assertEqual((audio.busOrder(), audio.outputChannels()), (3, 16))
+        audio.deviceChannels = 36
+        self.assertEqual(audio.busOrder(), 5)
+        audio.space.update(order=2)
+        self.assertEqual(audio.busOrder(), 2)                        # the setting still rules below that
+
+
 class OutputTests(unittest.TestCase):
     def test_binaural_left_and_right(self):
         for az, louder in [(90, 0), (-90, 1)]:
@@ -221,8 +243,8 @@ class OutputTests(unittest.TestCase):
         from pyo.lib.hrtf import ImpulseResponseTables
         state = stateWith(still(roomAt(60, 20)))
         heard, rate = renderState(state, name="heard.wav", dur=2.0, output="Binaural")
-        bus, rate = renderState(state, name="bus.wav", dur=2.0, output="Ambisonics", order=3)
-        filters, signs = ambi.binaural_filters(3, ImpulseResponseTables().getTables(), 44100.0, taps=128)
+        bus, rate = renderState(state, name="bus.wav", dur=2.0, output="Ambisonics", order=7)
+        filters, signs = ambi.binaural_filters(7, ImpulseResponseTables().getTables(), 44100.0, taps=128)
         reference = ambi.binaural_render(filters, signs, bus)
         a = np.sqrt(np.mean(heard[:, rate // 2:] ** 2, axis=1))
         b = np.sqrt(np.mean(reference[:, rate // 2:] ** 2, axis=1))

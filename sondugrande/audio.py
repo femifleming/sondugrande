@@ -56,12 +56,13 @@ else:
 
 CLOUD = 4                      # mono signals per stream: the points grains are panned between
 OUTPUT_MODES = ["Binaural", "Stereo", "Ambisonics", "Speakers"]
-BINAURAL_ORDER = 3             # the headphone decoder reads the first 16 channels
+BINAURAL_ORDER = 7             # the headphone decoder reads all 64 channels (7th-order MagLS from KEMAR)
+STEREO_ORDER = 3               # the stereo pair hears only W and Y: the bus runs at up to 3rd order there
 REVERB_DIRS = np.array([[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]], dtype=float) / math.sqrt(3.0)
 
 SPACE_DEFAULTS = {
     "output": "Binaural",      # one of OUTPUT_MODES
-    "order": 3,                # Ambisonic order of the bus, 1..7
+    "order": 7,                # Ambisonic order of the bus, 1..7 (the most the output can use)
     "layout": "Octagon",       # loudspeaker layout name (ambi.LAYOUTS) for the "Speakers" output
     "customLayout": None,      # [(azimuth, elevation) or "LFE", ...] loaded from a file, with its name
     "customLayoutName": "",
@@ -543,8 +544,9 @@ class SG_Audio:
         self.randPosValue = 0.0
         self.grainDurValue = 0.2
         self.tableDur = 1.0
-        self.order = 3
-        self.nch = 16
+        self.order = 7
+        self.nch = 64
+        self.deviceChannels = None   # outputs of the audio device, when known: Ambisonics fits its order to them
         self.booted = False
         self.busRecorder = None
         self.sceneAngle = 0.0
@@ -577,12 +579,27 @@ class SG_Audio:
             return [tuple(e) if isinstance(e, (list, tuple)) else e for e in self.space["customLayout"]]
         return ambi.LAYOUTS.get(self.space["layout"], ambi.LAYOUTS["Octagon"])
 
+    def busOrder(self, settings=None):
+        """The order the bus runs at: the order setting, as far as the output uses it. Headphones
+        decode all seven orders, the stereo pair hears only W and Y (3rd order is plenty for
+        it, unless the bus is being recorded), and an Ambisonic output takes the highest order that fits the device's channels."""
+        s = self.space if settings is None else settings
+        order = max(1, min(ambi.MAX_ORDER, int(s["order"])))
+        mode = s["output"]
+        if mode == "Binaural":
+            order = min(order, BINAURAL_ORDER)
+        elif mode == "Stereo" and not s.get("recordBus"):
+            order = min(order, STEREO_ORDER)
+        elif mode == "Ambisonics" and self.deviceChannels and self.deviceChannels >= 4:
+            order = min(order, ambi.order_for(int(self.deviceChannels)))
+        return order
+
     def outputChannels(self, settings=None):
         """How many channels the output device has to offer for the chosen output."""
         s = self.space if settings is None else settings
         mode = s["output"]
         if mode == "Ambisonics":
-            return ambi.nch(int(s["order"]))
+            return ambi.nch(self.busOrder(s))
         if mode == "Speakers":
             if settings is None:
                 return len(self.getLayout())
@@ -717,7 +734,7 @@ class SG_Audio:
 
     def boot(self, driver, chnls, samplingRate, inputDriver=None):
         """Start the audio server. chnls is ignored: the output format decides."""
-        self.order = max(1, min(ambi.MAX_ORDER, int(self.space["order"])))
+        self.order = self.busOrder()
         self.nch = nch = ambi.nch(self.order)
         chnls = self.outputChannels()
         if self.audioBackend == "portaudio":
@@ -798,22 +815,36 @@ class SG_Audio:
         self.eqGain = [1, 1, 1, 1]
 
         self.fbEqAmps = SigTo(self.eqGain, time=.1, init=self.eqGain)
-        self.fbEq = FourBand(self.stream_sum, freq1=self.eqFreq[0],
-                            freq2=self.eqFreq[1], freq3=self.eqFreq[2], mul=self.fbEqAmps)
-        self.outEq = Mix(self.fbEq, voices=nch)
+        self.eqs = []
+        # The equaliser is the same filter on every channel, so where the bus is decoded (headphones,
+        # stereo, loudspeakers) it works after the decoder, on 2 to 24 channels instead of up to 64:
+        # the same sound for a fraction of the work. The compressor's key still hears it (the omni
+        # channel through its own copy). Sent out as Ambisonics, the bus itself is equalised.
+        self.eqOnBus = self.space["output"] == "Ambisonics"
+        if self.eqOnBus:
+            self.outEq = self.equalised(self.stream_sum, nch)
+            key, pre = self.outEq[0], self.outEq
+        else:
+            key, pre = self.equalised(self.stream_sum[0], 1), self.stream_sum
 
         # keyed by the omni channel, the same gain on every channel
-        self.compLevel = Compress(self.outEq[0], thresh=-3, ratio=2, risetime=.05,
+        self.compLevel = Compress(key, thresh=-3, ratio=2, risetime=.05,
                                     falltime=.2, lookahead=5.0, knee=0.5, outputAmp=True)
-        self.compDelay = Delay(self.outEq, delay=0.005)
+        self.compDelay = Delay(pre, delay=0.005)
         self.outComp = self.compDelay * self.compLevel
         self.bus = self.outComp
         self.makeOutput()
         self.booted = True
         self.sceneTime = None
 
+    def equalised(self, signal, voices):
+        """'signal' through the equaliser (its four bands at their gains), 'voices' channels."""
+        eq = FourBand(signal, freq1=self.eqFreq[0], freq2=self.eqFreq[1], freq3=self.eqFreq[2], mul=self.fbEqAmps)
+        self.eqs.append(eq)
+        return Mix(eq, voices=voices)
+
     def makeOutput(self):
-        """The output stage: the bus as it is, or decoded."""
+        """The output stage: the bus as it is, or decoded (and then equalised)."""
         mode = self.space["output"]
         nch = self.nch
         self.decoder = []
@@ -842,7 +873,8 @@ class SG_Audio:
                 self.convs.append(Convolve(self.bus[k], self.hrirTables[k], size=size))
             self.left = Mix(self.convs, voices=1)
             self.right = Mix([Sig(self.convs[k], mul=float(signs[k])) for k in range(count)], voices=1)
-            self.output = Mix([self.left, self.right], voices=2)
+            self.decoded = Mix([self.left, self.right], voices=2)
+            self.output = self.equalised(self.decoded, 2)
             self.output.out()
             return
         if mode == "Speakers":
@@ -855,7 +887,8 @@ class SG_Audio:
             if np.all(np.abs(column) < 1e-9):
                 continue
             self.decoder.append(Sig(self.bus[k], mul=column.tolist()))
-        self.output = Mix(self.decoder, voices=outs)
+        self.decoded = Mix(self.decoder, voices=outs)
+        self.output = self.equalised(self.decoded, outs)
         self.output.out()
 
     def shutdown(self):
@@ -870,7 +903,7 @@ class SG_Audio:
         self.fxs = {}
         for name in ("env", "refresh_met", "refresh_func", "dens_noise", "pit_noise", "pos_noise",
                      "dur_noise", "dev_noise", "pan_noise", "trans_noise", "ffr_noise", "ff_noise",
-                     "filterq", "filtert", "mixer", "fbEqAmps", "fbEq", "outEq", "compLevel",
+                     "filterq", "filtert", "mixer", "fbEqAmps", "eqs", "outEq", "recBus", "decoded", "compLevel",
                      "compDelay", "outComp", "bus", "output", "decoder", "convs", "hrirTables",
                      "left", "right", "rev_level", "rev_in", "rev_pre", "rev_taps", "revs",
                      "rev_enc", "rev_out", "stream_sum", "busRecorder"):
@@ -889,7 +922,10 @@ class SG_Audio:
         if self.space.get("recordBus") and self.space["output"] != "Ambisonics":
             # the Ambisonic bus (AmbiX), whatever is being listened to
             complete_filename = filename + "_ambix%d" % self.order + date + ext
-            self.busRecorder = Record(self.bus, complete_filename, chnls=self.nch,
+            if not hasattr(self, "recBus"):
+                # (the equaliser works after the decoder here: the recorded bus gets its own)
+                self.recBus = self.bus if self.eqOnBus else self.equalised(self.bus, self.nch)
+            self.busRecorder = Record(self.recBus, complete_filename, chnls=self.nch,
                                       fileformat=fileformat, sampletype=sampletype)
         else:
             self.server.recordOptions(fileformat=fileformat, sampletype=sampletype)
@@ -907,12 +943,13 @@ class SG_Audio:
 
     def setEqFreq(self, which, freq):
         self.eqFreq[which] = freq
-        if which == 0:
-            self.fbEq.freq1 = freq
-        elif which == 1:
-            self.fbEq.freq2 = freq
-        elif which == 2:
-            self.fbEq.freq3 = freq
+        for eq in getattr(self, "eqs", []):
+            if which == 0:
+                eq.freq1 = freq
+            elif which == 1:
+                eq.freq2 = freq
+            elif which == 2:
+                eq.freq3 = freq
 
     def setEqGain(self, which, gain):
         self.eqGain[which] = gain

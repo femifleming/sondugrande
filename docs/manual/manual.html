@@ -265,12 +265,13 @@ pre{font:8.6pt/1.4 Menlo,Consolas,monospace;background:#f0f0f0;padding:6pt 8pt;b
 <tr><td>Record the Ambisonic bus</td><td><b>Rec Start</b> then writes the scene while you listen on headphones or loudspeakers.</td></tr>
 </table>
 </div></div>
-<p>The output can be changed while audio is stopped; it restarts the audio engine. If the output device has too few channels for what you choose, the status bar says so and Sondugrande plays Binaural instead.</p>
+<p>The output can be changed while audio is stopped; it restarts the audio engine. If the output device has too few channels for what you choose, the status bar says so: Ambisonics then goes out at the highest order the device has room for (7th needs 64 channels, 3rd 16), and with fewer than four channels, or for a loudspeaker layout, Sondugrande plays Binaural instead.</p>
+<p><b>Order</b> starts at <b>7th</b>, the highest. <i>Binaural</i> decodes all seven orders (a magnitude-least-squares decoder fitted to the KEMAR head at 7th order: its colour is within 2.0 dB of the measured ears on average, against 3.2 dB at 3rd order, and 3.3 dB against 5.7 dB above 10 kHz); <i>Loudspeakers</i> decode the order chosen; <i>Stereo</i> listens only to the first order, so its scene runs at up to 3rd order (unless the Ambisonic bus is being recorded). The equaliser works after the decoder wherever the scene is decoded, on 2 to 24 channels instead of 64: the same sound for less work.</p>
 <h3>Ambisonics, to a decoder</h3>
 <table>
 <tr><th>Order</th><th>Channels</th></tr>
 <tr><td>1st</td><td>4</td></tr><tr><td>2nd</td><td>9</td></tr><tr><td>3rd</td><td>16</td></tr><tr><td>4th</td><td>25</td></tr>
-<tr><td>5th</td><td>36</td></tr><tr><td>6th</td><td>49</td></tr><tr><td>7th</td><td>64</td></tr>
+<tr><td>5th</td><td>36</td></tr><tr><td>6th</td><td>49</td></tr><tr><td>7th (default)</td><td>64</td></tr>
 </table>
 <p>The format is <b>AmbiX</b>: ACN channel order, SN3D normalisation, the front along +X, as the IEM Plug-in Suite and SPARTA expect. To play into a decoder in REAPER:</p>
 <ol>
@@ -286,7 +287,7 @@ pre{font:8.6pt/1.4 Menlo,Consolas,monospace;background:#f0f0f0;padding:6pt 8pt;b
 
 <section>
 <h2>13. Recording and rendering</h2>
-<p><b>Rec Start</b> records what goes to the output device, with all its channels, into the folder and under the name set in <b>Settings</b> (the date and time are added). With <i>Record the Ambisonic bus</i> ticked the file is the Ambisonic scene, named <i>..._ambix3_...</i> for 3rd order.</p>
+<p><b>Rec Start</b> records what goes to the output device, with all its channels, into the folder and under the name set in <b>Settings</b> (the date and time are added). With <i>Record the Ambisonic bus</i> ticked the file is the Ambisonic scene, named <i>..._ambix7_...</i> for 7th order.</p>
 <p>A saved project can also be rendered without the window, faster than real time. In a terminal:</p>
 <pre>Sondugrande --render project.sgr out.wav --dur 60 --output Ambisonics --order 5</pre>
 <table>
@@ -317,7 +318,7 @@ pre{font:8.6pt/1.4 Menlo,Consolas,monospace;background:#f0f0f0;padding:6pt 8pt;b
 <tr><td>A trajectory will not start where I press</td><td>A press on a line pulls that line. Press where nothing is, or draw from another side of the room.</td></tr>
 <tr><td>The pen will not go where I want on the sphere</td><td>It draws on the side that faces you. Walk round (right-drag) or use the Top view for the top half.</td></tr>
 <tr><td>The pitch bends when things move</td><td>That is the Doppler effect. Turn <b>Doppler</b> down in the Space Controls, or make the <b>Room Size</b> smaller.</td></tr>
-<tr><td>Clicks or dropouts with many trajectories</td><td>Lower the <b>Order</b>, or turn <b>Grain Scatter</b> to 0. Sixteen streams at 3rd order are light; at 7th order they are a great deal of work, and with scatter as well more than one processor core can do in real time (rendering offline always works).</td></tr>
+<tr><td>Clicks or dropouts with many trajectories</td><td>Lower the <b>Order</b>, or turn <b>Grain Scatter</b> to 0. On an Apple M-series core sixteen streams take about a third of it at 3rd order and about 60 % at 7th on headphones (30 % on loudspeakers, 50 % sent out as 7th-order Ambisonics); with scatter as well, 7th order can be more than one core can do in real time (rendering offline always works).</td></tr>
 <tr><td>The keys do nothing</td><td>Click in the room first, so that it has the keyboard.</td></tr>
 </table>
 

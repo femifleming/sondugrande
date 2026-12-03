@@ -17,3 +17,13 @@ Every request typed while Sondugrande (first called Songrande) was designed and 
 > Sondugrande is rhe spatial soundgrain, youve allready made it so check weather its implemented, its already completed and pushed, teh onyl thhings that need to chanage with that are the envlope editor window clariy and adding more cool effects balls.
 
 > for the more effects balls take inspo for pinkie pies baloon palace and airwindows.
+
+## 2026-12-03
+
+2026-12-03: spatial plug-ins at high resolution (highest Ambisonic order by default + higher-quality processing) and a CLAP build
+
+(The application: 7th order by default, binaural at 7th order, the Ambisonic output fitting its order to the device. The CLAP came with the plug-in below.)
+
+2026-12-03: Sondugrande as a VST3 and CLAP plug-in
+
+(plugin/: the room, trajectories, grains and space ported to C++ with JUCE; CLAP via clap-juce-extensions; built and checked by CI on macOS, Windows and Linux. The Python application stays as it is.)

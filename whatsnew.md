@@ -1,5 +1,16 @@
 # What's New
 
+## Sondugrande, 3 Dec 2026: high resolution
+
+- **7th order by default** (64 channels). The Ambisonic output takes the highest order that fits the
+  output device instead of giving up (a 16-channel device gets 3rd order); with fewer than four
+  channels it still falls back to Binaural.
+- **Binaural at 7th order**: the magnitude-least-squares decoder is fitted to the KEMAR head at the
+  full order, so it decodes all 64 channels (it read the first 16): its colour is within 2.0 dB of the
+  measured ears on average (3.2 dB at 3rd order), 3.3 dB above 10 kHz (5.7 dB).
+- **Less work for the same sound**: where the scene is decoded the equaliser runs after the decoder (2 to
+  24 channels instead of 64), and Stereo, which hears only W and Y, runs its scene at up to 3rd order.
+
 ## Sondugrande, 19 Nov 2026
 
 - **Ten more FX balls**, after Pinkie Pie's Balloon Palace (Snow, Heat, Rpeg Ring Mod, Spectral Gate,

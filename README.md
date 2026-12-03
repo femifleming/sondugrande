@@ -18,6 +18,10 @@ Sondugrande was first called *Songrande*; its projects (`.sgr`) and preferences 
 
 Sondugrande is a **derivative work of SoundGrain 6.1.0, © 2009-2018 Olivier Bélanger**, and is released, like SoundGrain, under the **GNU General Public License version 3** ([LICENSE](LICENSE)). The folder `Resources/` and `SoundGrain.py` are SoundGrain exactly as its author published it (this repository keeps SoundGrain's git history); the folder `sondugrande/` began as a copy of `Resources/` and carries his copyright notices alongside the new work. The audio engine of both is his [pyo](https://github.com/belangeo/pyo) (LGPL).
 
+## The plug-in (VST3, CLAP)
+
+Sondugrande also runs inside a DAW: **[plugin/](plugin/README.md)** is the same room, trajectories, grains and space as a VST3 and CLAP plug-in for macOS, Windows and Linux (C++, ported from this application's engine; the sound it granulates is the track's last seconds). It sends 7th-order Ambisonics by default, or decodes for headphones or loudspeakers with the application's own decoders. The build workflow makes it with the applications.
+
 ## Install
 
 Each download holds **Sondugrande** and **SoundGrain**, the manual, an example project and the licence.
@@ -87,11 +91,11 @@ The Ambisonic output is **AmbiX: ACN channel order, SN3D normalisation**, the fo
 | --- | --- |
 | 1st | 4 |
 | 2nd | 9 |
-| 3rd (default) | 16 |
+| 3rd | 16 |
 | 4th | 25 |
 | 5th | 36 |
 | 6th | 49 |
-| 7th | 64 |
+| 7th (default) | 64 |
 
 To play into a decoder in REAPER: choose an output device with enough channels in Settings (an interface, or a virtual device such as BlackHole 16ch or 64ch), set **Output** to *Ambisonics* and the **Order**; in REAPER make a track with as many channels, fed from that device, and put a decoder of the same order on it with SN3D normalisation, such as the IEM **AllRADecoder** or **BinauralDecoder**.
 
@@ -134,7 +138,7 @@ The [workflow](.github/workflows/build.yml) runs them on macOS, Windows and Linu
 ## Notes
 
 - The Windows and Linux builds are tested by the workflow (tests, the packaged self-test, the offline renderer), not by hand on those systems.
-- Binaural decoding reads the first 16 channels (3rd order) of the scene.
-- Work, measured as processor time of offline renders on an Apple M-series machine that was busy with other builds (so the true figures are lower): one stream on headphones about 16 % of one core, sixteen streams at 3rd order about 35 %, sixteen at 7th order about 65 %. Grain scatter makes a stream four times the work: sixteen scattered streams at 7th order are more than one core can do in real time (offline rendering always works).
+- **High resolution.** The order starts at 7th (64 channels). Binaural decodes all of it, with a magnitude-least-squares decoder fitted to KEMAR at 7th order (colour within 2.0 dB of the measured ears on average, 3.2 dB at 3rd order; above 10 kHz 3.3 dB against 5.7 dB); a point source puts 82 % of its energy within 20° of itself at 7th order, 35 % at 3rd. The Ambisonic output takes the highest order that fits the device (a 16-channel device gets 3rd order) instead of giving up; Stereo hears only W and Y, so its scene runs at up to 3rd order. Where the scene is decoded, the equaliser works after the decoder (2 to 24 channels instead of 64: the same sound, less work).
+- Work, processor time of 20 s offline renders of the demo on an Apple M-series core: headphones, sixteen streams, 31 % at 3rd order (the old default) and 60 % at 7th (the new; it was 54 % before the equaliser moved after the decoder and the decoder used only 16 channels); loudspeakers (Octagon) at 7th 29 % (50 % before); 7th-order Ambisonics out 52 %. Grain scatter makes a stream four times the work: sixteen scattered streams at 7th order can be more than one core can do in real time (offline rendering always works); a lower **Order** in Settings is the lighter choice.
 - The Harmonizer FX ball is rebuilt from two swept delay lines: pyo 1.1.0's own `Harmonizer` object gave only NaN in the Linux x86-64 build used for testing (under emulation; SoundGrain's Harmonizer ball, which uses it, may be affected there), and one NaN in the Ambisonic bus would silence everything.
 - Built with Claude Code (Anthropic) under the direction of [femifleming](https://github.com/femifleming).

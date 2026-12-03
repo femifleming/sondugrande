@@ -79,3 +79,92 @@ jobs:
             build_pyinstaller.log
           if-no-files-found: ignore
           retention-days: 7
+
+  # The plug-in (plugin/): VST3 and CLAP, C++ (JUCE + clap-juce-extensions, in third_party/).
+  # Builds, runs its offline checks, pluginval (VST3) and clap-validator (CLAP), and keeps an archive.
+  plugin:
+    name: Plug-in ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Linux, os: ubuntu-22.04, archive: sondugrande-plugin-Linux-x86_64.tar.gz}
+          - {name: Windows, os: windows-latest, archive: sondugrande-plugin-Windows-x64.zip}
+          - {name: macOS, os: macos-15, archive: sondugrande-plugin-macOS-universal.zip}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev \
+            libgl1-mesa-dev mesa-common-dev ninja-build xvfb
+
+      - name: Configure
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cmake -S plugin -B build-plugin -A x64
+          else
+            [ "$RUNNER_OS" = "macOS" ] && { brew list ninja >/dev/null 2>&1 || brew install ninja; }
+            cmake -S plugin -B build-plugin -G Ninja -DCMAKE_BUILD_TYPE=Release
+          fi
+
+      - name: Build
+        run: cmake --build build-plugin --config Release --parallel 4 --target Sondugrande_VST3 Sondugrande_CLAP SondugrandeTest
+
+      - name: Checks
+        shell: bash
+        run: |
+          exe="$(find build-plugin -type f \( -name SondugrandeTest -o -name SondugrandeTest.exe \) -path "*_artefacts*" | head -n 1)"
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a "$exe"; else "$exe"; fi
+
+      - name: pluginval (VST3)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$RUNNER_OS" in macOS) a=pluginval_macOS.zip;; Windows) a=pluginval_Windows.zip;; *) a=pluginval_Linux.zip;; esac
+          gh release download -R Tracktion/pluginval -p "$a" -D pv
+          unzip -q -o "pv/$a" -d pv
+          exe="$(find pv -type f \( -name pluginval -o -name pluginval.exe \) | head -n 1)"
+          chmod +x "$exe"
+          vst="$(find build-plugin -type d -name Sondugrande.vst3 -path "*_artefacts*" | head -n 1)"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a "$exe" --strictness-level 5 --skip-gui-tests --validate "$vst"
+          else
+            "$exe" --strictness-level 5 --skip-gui-tests --validate "$vst"
+          fi
+
+      - name: clap-validator (CLAP)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: packaging/validate-clap.sh "$(find build-plugin -name Sondugrande.clap -path "*_artefacts*" | head -n 1)"
+
+      - name: Archive
+        shell: bash
+        run: |
+          A="$(dirname "$(find build-plugin -type d -name VST3 -path "*Sondugrande_artefacts*" | head -n 1)")"
+          mkdir -p dist/Sondugrande-plugin
+          cp -R "$A/VST3/Sondugrande.vst3" "$A/CLAP/Sondugrande.clap" LICENSE dist/Sondugrande-plugin/
+          cp plugin/README.md dist/Sondugrande-plugin/README.md
+          cd dist
+          case "$RUNNER_OS" in
+            macOS)   for f in Sondugrande-plugin/*.vst3 Sondugrande-plugin/*.clap; do codesign --force --deep -s - "$f"; done
+                     ditto -c -k --keepParent Sondugrande-plugin "${{ matrix.archive }}" ;;
+            Windows) 7z a -tzip -r "${{ matrix.archive }}" Sondugrande-plugin > /dev/null ;;
+            *)       tar -czf "${{ matrix.archive }}" Sondugrande-plugin ;;
+          esac
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sondugrande-plugin-${{ matrix.name }}
+          path: dist/${{ matrix.archive }}
+          retention-days: 30

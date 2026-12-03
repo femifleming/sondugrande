@@ -947,9 +947,16 @@ class ControlPanel(scrolled.ScrolledPanel):
 
     def bootServer(self):
         audio = self.parent.sg_audio
-        needed = audio.outputChannels()
         have = outputChannelCounts().get(self.parent.audioDriver) if audio.audioBackend == "portaudio" else None
+        # Ambisonics takes the highest order that fits the device (7th needs 64 channels)
+        audio.deviceChannels = have
+        needed = audio.outputChannels()
         message = None
+        if (have is not None and audio.space["output"] == "Ambisonics" and have >= needed
+                and audio.busOrder() < int(audio.space["order"])):
+            message = ("The output device has %d channels: Ambisonics at order %d (%d channels) instead of %d. "
+                       "Choose a device with more channels in Settings for the full order."
+                       % (have, audio.busOrder(), needed, int(audio.space["order"])))
         if have is not None and have < needed:
             message = ("The output device has %d channels and %s needs %d: listening on headphones "
                        "(Binaural) instead. Choose a device with more channels in Settings."
