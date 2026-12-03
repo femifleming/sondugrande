@@ -12,6 +12,7 @@ esac
 dir="$(mktemp -d)"
 gh release download 0.4.1 -R free-audio/clap-validator -p "*-$asset.zip" -D "$dir"
 unzip -q -o "$dir"/*.zip -d "$dir"
+for t in "$dir"/*.tar.gz; do if [ -e "$t" ]; then tar -xzf "$t" -C "$dir"; fi; done   # (the Linux zip holds a tarball)
 exe="$(find "$dir" -type f \( -name clap-validator -o -name clap-validator.exe \) | head -n 1)"
 chmod +x "$exe"
 if [ -n "$skip" ]; then
